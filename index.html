@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Particle Visualizer</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", sans-serif;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #000; }
+      #app { position: fixed; inset: 0; }
+      canvas { display: block; width: 100%; height: 100%; }
+
+      /* Start overlay */
+      #overlay {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        background: radial-gradient(circle at 50% 40%, #11131a 0%, #000 70%);
+        color: #e8e8f0;
+        z-index: 10;
+        transition: opacity 0.6s ease;
+      }
+      #overlay.hidden { opacity: 0; pointer-events: none; }
+      #overlay h1 { font-weight: 600; font-size: 26px; letter-spacing: 0.5px; margin: 0; }
+      #overlay p { margin: 0; max-width: 460px; text-align: center; color: #9a9ab0; font-size: 14px; line-height: 1.5; }
+      .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+      select, button {
+        font: inherit;
+        font-size: 14px;
+        color: #e8e8f0;
+        background: #1b1d27;
+        border: 1px solid #2c2f3d;
+        border-radius: 8px;
+        padding: 9px 14px;
+        cursor: pointer;
+      }
+      button.primary { background: #4f7cff; border-color: #4f7cff; color: #fff; font-weight: 600; }
+      button.primary:hover { background: #3f6cf0; }
+      button:hover { border-color: #3f4254; }
+      select { min-width: 240px; }
+
+      /* In-session control panel */
+      #panel {
+        position: fixed;
+        top: 14px;
+        right: 14px;
+        display: none;
+        flex-direction: column;
+        gap: 8px;
+        padding: 12px;
+        background: rgba(18, 20, 28, 0.72);
+        backdrop-filter: blur(10px);
+        border: 1px solid #2c2f3d;
+        border-radius: 12px;
+        z-index: 9;
+        opacity: 0;
+        transition: opacity 0.4s ease;
+        min-width: 220px;
+      }
+      #panel.visible { display: flex; opacity: 1; }
+      #panel label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: #8a8ca0; }
+      #panel select, #panel button { padding: 7px 10px; font-size: 13px; }
+      #panel .grp { display: flex; flex-direction: column; gap: 4px; }
+      #panel .grp label { display: flex; justify-content: space-between; align-items: baseline; }
+      #panel .grp label span { color: #cfd0e0; font-size: 11px; letter-spacing: 0; text-transform: none; }
+      #panel hr { width: 100%; border: none; border-top: 1px solid #2c2f3d; margin: 4px 0; }
+      #panel .row2 { display: flex; gap: 8px; }
+      #panel .row2 button { flex: 1; }
+      #randomize { background: linear-gradient(135deg, #7b4fff, #ff4fa3); border-color: transparent; color: #fff; font-weight: 600; }
+      #randomize:hover { filter: brightness(1.1); }
+      input[type="range"] {
+        -webkit-appearance: none; appearance: none; width: 100%; height: 4px;
+        background: #2c2f3d; border-radius: 3px; outline: none; cursor: pointer; margin: 2px 0;
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none; appearance: none; width: 14px; height: 14px;
+        border-radius: 50%; background: #4f7cff; border: 2px solid #0c0d12; cursor: pointer;
+      }
+      #hint {
+        position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+        color: #6a6c80; font-size: 12px; z-index: 9; transition: opacity 1.2s ease; pointer-events: none;
+      }
+      #hint.fade { opacity: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <div id="overlay">
+      <h1>Particle Visualizer</h1>
+      <p>
+        Pick the audio input to listen to, then start. To react to what's
+        <em>playing</em> on your Mac, select <strong>BlackHole</strong>
+        (see the README for one-time setup).
+      </p>
+      <div class="row">
+        <select id="overlay-device" aria-label="Audio input device"></select>
+        <button id="start" class="primary">Start</button>
+      </div>
+      <p id="overlay-error" style="color:#ff6b6b; display:none"></p>
+    </div>
+
+    <div id="panel">
+      <div class="grp">
+        <label for="cfg-camera">Front camera <span id="camera-status">off</span></label>
+        <input id="cfg-camera" type="checkbox" />
+      </div>
+      <div class="grp">
+        <label for="cfg-cam-motion">Camera motion <span id="val-cam-motion"></span></label>
+        <input id="cfg-cam-motion" type="range" min="0" max="2" step="0.05" />
+      </div>
+      <div class="grp">
+        <label for="cfg-cam-bright">Brightness reacts <span id="val-cam-bright"></span></label>
+        <input id="cfg-cam-bright" type="checkbox" />
+      </div>
+      <div class="grp">
+        <label>Camera signal <span id="camera-readout">--</span></label>
+        <input id="camera-meter" type="range" min="0" max="1" step="0.001" disabled />
+      </div>
+      <hr />
+      <div class="grp">
+        <label for="cfg-preset">Scene preset</label>
+        <select id="cfg-preset"></select>
+      </div>
+      <div class="grp">
+        <label for="cfg-shape">Shape</label>
+        <select id="cfg-shape"></select>
+      </div>
+      <div class="grp">
+        <label for="cfg-formula">Flow formula</label>
+        <select id="cfg-formula"></select>
+      </div>
+      <div class="grp">
+        <label for="cfg-geometry">Geometry overlay</label>
+        <select id="cfg-geometry"></select>
+      </div>
+      <div class="grp">
+        <label for="cfg-motion">Motion feel</label>
+        <select id="cfg-motion"></select>
+      </div>
+      <div class="grp">
+        <label for="cfg-fractal">Fractal detail <span id="val-fractal"></span></label>
+        <input id="cfg-fractal" type="range" min="0" max="4" step="1" />
+      </div>
+      <hr />
+      <div class="grp">
+        <label for="cfg-bloom">Bloom glow <span id="val-bloom"></span></label>
+        <input id="cfg-bloom" type="range" min="0" max="1.2" step="0.05" />
+      </div>
+      <div class="grp">
+        <label for="cfg-trails">Light trails <span id="val-trails"></span></label>
+        <input id="cfg-trails" type="range" min="0" max="0.92" step="0.02" />
+      </div>
+      <div class="grp">
+        <label>Tempo <span id="tempo-readout">-- BPM</span></label>
+        <input id="tempo-phase" type="range" min="0" max="1" step="0.001" disabled />
+      </div>
+      <hr />
+      <div class="grp">
+        <label for="cfg-bass">Bass reactivity <span id="val-bass"></span></label>
+        <input id="cfg-bass" type="range" min="0" max="3" step="0.05" />
+      </div>
+      <div class="grp">
+        <label for="cfg-mid">Mid reactivity <span id="val-mid"></span></label>
+        <input id="cfg-mid" type="range" min="0" max="3" step="0.05" />
+      </div>
+      <div class="grp">
+        <label for="cfg-treble">High reactivity <span id="val-treble"></span></label>
+        <input id="cfg-treble" type="range" min="0" max="3" step="0.05" />
+      </div>
+      <hr />
+      <div class="grp">
+        <label for="cfg-cling">Shape cling <span id="val-cling"></span></label>
+        <input id="cfg-cling" type="range" min="0" max="2" step="0.05" />
+      </div>
+      <div class="grp">
+        <label for="cfg-evo">Evolution <span id="val-evo"></span></label>
+        <input id="cfg-evo" type="range" min="0" max="1" step="0.02" />
+      </div>
+      <div class="grp">
+        <label for="cfg-volsize">Volume &rarr; size <span id="val-volsize"></span></label>
+        <input id="cfg-volsize" type="range" min="0" max="2" step="0.05" />
+      </div>
+      <div class="grp">
+        <label for="cfg-color">Color <span id="val-color"></span></label>
+        <input id="cfg-color" type="range" min="0" max="1" step="0.01" />
+      </div>
+      <hr />
+      <div class="grp">
+        <label for="panel-device">Audio input</label>
+        <select id="panel-device"></select>
+      </div>
+      <div class="grp">
+        <label for="panel-quality">Particle count</label>
+        <select id="panel-quality"></select>
+      </div>
+      <div class="row2">
+        <button id="randomize">Randomize &#10022;</button>
+        <button id="fullscreen">Fullscreen</button>
+      </div>
+    </div>
+
+    <div id="hint">Move the mouse to show controls &middot; F for fullscreen</div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "name": "audio-particle-visualizer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Full-screen, audio-reactive GPU particle visualizer (flow-field) for macOS system audio.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.165.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.165.0",
+    "typescript": "^5.4.5",
+    "vite": "^5.3.1"
+  }
+}
